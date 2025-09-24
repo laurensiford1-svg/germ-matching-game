@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Germs & Hygiene Matching Game</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f0f8f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    h1 { color: #2e7d32; }
+    .controls { margin-top: 10px; }
+    .game-board { display: grid; gap: 12px; margin-top: 20px; }
+    .card {
+      background: #a5d6a7;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: bold;
+      text-align: center;
+      user-select: none;
+      padding: 6px;
+      transition: transform 0.3s;
+      transform-style: preserve-3d; /* ✅ Prevent mirrored text */
+    }
+    .card.flipped { background: #fff; transform: none; }
+    .message, .fact, .timer, .best-time, .scoreboard {
+      margin-top: 10px; text-align: center; color: #2e7d32; max-width: 340px;
+    }
+    select, button {
+      padding: 8px 12px;
+      border-radius: 5px;
+      border: 1px solid #388e3c;
+      margin-right: 10px;
+    }
+    button { background: #2e7d32; color: white; cursor: pointer; border: none; }
+    .scoreboard table { width: 100%; border-collapse: collapse; margin-top: 5px;}
+    .scoreboard th, .scoreboard td {
+      border: 1px solid #a5d6a7; padding: 4px; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧫 Germ & Hand Hygiene Matching Game</h1>
+  <div class="controls">
+    <label for="difficulty">Difficulty:</label>
+    <select id="difficulty">
+      <option value="easy">Easy (4 pairs)</option>
+      <option value="medium">Medium (6 pairs)</option>
+      <option value="hard">Hard (9 pairs)</option>
+    </select>
+    <button onclick="initGame()">Start</button>
+  </div>
+  <div class="timer">⏱ Time: 0s</div>
+  <div class="best-time">🏆 Current Best: None</div>
+  <div class="scoreboard">
+    <strong>🏅 Best Times</strong>
+    <table>
+      <thead><tr><th>Easy</th><th>Medium</th><th>Hard</th></tr></thead>
+      <tbody><tr>
+        <td id="best-easy">None</td>
+        <td id="best-medium">None</td>
+        <td id="best-hard">None</td>
+      </tr></tbody>
+    </table>
+  </div>
+  <div class="game-board"></div>
+  <div class="message"></div>
+  <div class="fact"></div>
+
+<script>
+const germs = [
+  { name: 'KPC Klebsiella', fact: 'Hard to treat. Spreads in hospitals.' },
+  { name: 'A. baumannii', fact: 'Lives on surfaces. Resists many drugs.' },
+  { name: 'A. fumigatus', fact: 'A fungus that can infect lungs.' },
+  { name: 'C. difficile', fact: 'Causes diarrhea after antibiotics.' },
+  { name: 'C. glabrata', fact: 'A fungus resistant to medicine.' }
+];
+
+const hygieneFacts = [
+  { name: 'Wash 20s', fact: 'Wash for 20 seconds to kill germs.' },
+  { name: 'Before Eating', fact: 'Wash before touching food.' },
+  { name: 'After Bathroom', fact: 'Wash after using the toilet.' },
+  { name: 'Use Soap', fact: 'Soap cleans better than sanitizer.' },
+  { name: 'Use Sanitizer', fact: 'Use sanitizer if no soap.' },
+  { name: 'Handwashing Saves', fact: 'Clean hands stop illness.' }
+];
+
+let cards=[], flippedCards=[], matchedPairs=0;
+let timerInterval=null, timeElapsed=0, currentDifficulty='easy';
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function startTimer(){
+  clearInterval(timerInterval);
+  timeElapsed=0;
+  document.querySelector('.timer').textContent='⏱ Time: 0s';
+  timerInterval=setInterval(()=>{
+    timeElapsed++;
+    document.querySelector('.timer').textContent=`⏱ Time: ${timeElapsed}s`;
+  },1000);
+}
+
+function stopTimer(){ clearInterval(timerInterval); }
+
+function updateBestTime(){
+  const key=`best-${currentDifficulty}`;
+  const best=localStorage.getItem(key);
+  if(!best||timeElapsed<parseInt(best)){
+    localStorage.setItem(key,timeElapsed);
+  }
+  document.querySelector('.best-time').textContent=`🏆 Current Best: ${localStorage.getItem(key)}s`;
+  showScoreboard();
+}
+
+function showBestTime(){
+  const best=localStorage.getItem(`best-${currentDifficulty}`);
+  document.querySelector('.best-time').textContent=best?`🏆 Current Best: ${best}s`:'🏆 Current Best: None';
+}
+
+function showScoreboard(){
+  ['easy','medium','hard'].forEach(d=>{
+    const val=localStorage.getItem(`best-${d}`);
+    document.getElementById(`best-${d}`).textContent=val?`${val}s`:'None';
+  });
+}
+
+function initGame(){
+  currentDifficulty=document.getElementById('difficulty').value;
+  const board=document.querySelector('.game-board');
+  const msg=document.querySelector('.message');
+  const factBox=document.querySelector('.fact');
+  board.innerHTML=''; msg.textContent=''; factBox.textContent='';
+  matchedPairs=0; flippedCards=[];
+  const pairs=currentDifficulty==='easy'?4:currentDifficulty==='medium'?6:9;
+  const pool=shuffle([...germs,...hygieneFacts]);
+  const selected=pool.slice(0,pairs);
+  cards=shuffle(selected.concat(selected));
+  const cols=pairs<=4?3:pairs<=6?4:5;
+  board.style.gridTemplateColumns=`repeat(${cols},140px)`;
+  cards.forEach((item,index)=>{
+    const c=document.createElement('div');
+    c.classList.add('card');
+    c.dataset.name=item.name;
+    c.dataset.fact=item.fact;
+    c.textContent='';
+    c.style.width='140px'; c.style.height='80px';
+    c.addEventListener('click',flipCard);
+    board.appendChild(c);
+  });
+  startTimer();
+  showBestTime();
+  showScoreboard();
+}
+
+function flipCard(e){
+  const card=e.currentTarget;
+  if(flippedCards.length<2&&!card.classList.contains('flipped')){
+    card.classList.add('flipped');
+    card.textContent=card.dataset.name;
+    flippedCards.push(card);
+    if(flippedCards.length===2){ setTimeout(checkMatch,800); }
+  }
+}
+
+function checkMatch(){
+  const [c1,c2]=flippedCards;
+  const msg=document.querySelector('.message');
+  const factBox=document.querySelector('.fact');
+  if(!c1||!c2){flippedCards=[];return;}
+  if(c1.dataset.name===c2.dataset.name){
+    matchedPairs++;
+    msg.textContent=`Matched: ${c1.dataset.name}`;
+    factBox.textContent=c1.dataset.fact;
+    c1.removeEventListener('click',flipCard);
+    c2.removeEventListener('click',flipCard);
+    if(matchedPairs===cards.length/2){
+      stopTimer();
+      updateBestTime();
+      setTimeout(()=>alert(`🎉 Completed in ${timeElapsed}s!`),300);
+    }
+  } else {
+    c1.classList.remove('flipped'); c2.classList.remove('flipped');
+    c1.textContent=''; c2.textContent='';
+  }
+  flippedCards=[];
+}
+showScoreboard();
+</script>
+</body>
+</html>
